@@ -74,6 +74,22 @@ jobs:
               send_photo("pipelines/bonds/"+name, caption="Treasury Bonds | "+name)
           send_message(open("pipelines/bonds/executive.txt",encoding="utf-8").read())
           PY
+      - name: Create delivery receipt
+        if: success() && (github.event_name == 'schedule' || inputs.preview != true)
+        run: |
+          mkdir -p delivery
+          python - <<'PY'
+          import json, os, datetime
+          now=datetime.datetime.now(datetime.timezone.utc)
+          json.dump({"report":"bonds","status":"DELIVERED","timestamp_utc":now.isoformat(),"date_brt":now.astimezone(datetime.timezone(datetime.timedelta(hours=-3))).date().isoformat(),"run_id":os.getenv("GITHUB_RUN_ID"),"repository":os.getenv("GITHUB_REPOSITORY")},open("delivery/receipt.json","w"),indent=2)
+          PY
+      - name: Upload delivery receipt
+        if: success() && (github.event_name == 'schedule' || inputs.preview != true)
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-receipt-bonds
+          path: delivery/receipt.json
+          retention-days: 30
       - name: Upload generated artifacts
         uses: actions/upload-artifact@v4
         with:
