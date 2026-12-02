@@ -97,7 +97,7 @@ jobs:
           executive = [x for x in records if x.get("method") == "sendMessage" and x.get("report_key") == "executive"]
           delivered = len(photos) + len(executive)
           expected = 7
-          status = "DELIVERED" if len(photos) >= 6 and len(executive) >= 1 else ("PARTIAL" if delivered else "FAILED")
+          status = "DELIVERED" if len(photos) >= 6 and len(executive) >= 1 else ("PARTIAL" if records else "FAILED")
           now = datetime.now(timezone.utc)
           receipt = {
               "report": "bonds",
