@@ -18,7 +18,7 @@ def _record_delivery(method, body, report_key=None):
     }
     os.makedirs('delivery', exist_ok=True)
     with open('delivery/telegram-delivery.jsonl', 'a', encoding='utf-8') as f:
-        f.write(json.dumps(item, ensure_ascii=False) + '\\n')
+        f.write(json.dumps(item, ensure_ascii=False) + '\n')
 
 def _post_with_migration_retry(endpoint, *, json_payload=None, data_payload=None, files=None, timeout=30):
     token=os.getenv("TELEGRAM_BOT_TOKEN")
