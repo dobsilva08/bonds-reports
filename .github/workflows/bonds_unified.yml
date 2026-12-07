@@ -2,17 +2,15 @@ name: Bonds Unified Pipeline
 
 on:
   schedule:
-    - cron: "17 9 * * *" # 06:17 BRT — staggered
+    - cron: "17 9 * * *" # 06:17 BRT — internal report
   workflow_dispatch:
-    inputs:
-      preview:
-        description: "Run pipeline without sending Telegram"
-        type: boolean
-        default: false
 
 concurrency:
   group: bonds-unified
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   daily:
@@ -20,8 +18,6 @@ jobs:
     timeout-minutes: 30
     env:
       FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
-      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       PYTHONPATH: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4
@@ -33,12 +29,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Validate configuration
-        run: |
-          test -n "$FRED_API_KEY"
-          if [ "${{ github.event_name }}" = "schedule" ] || ( [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.preview }}" != "true" ] ); then
-            test -n "$TELEGRAM_BOT_TOKEN"
-            test -n "$TELEGRAM_CHAT_ID"
-          fi
+        run: test -n "$FRED_API_KEY"
       - name: Collect, validate and calculate
         run: python -m scripts.bonds.pipeline
       - name: Generate charts
@@ -56,81 +47,15 @@ jobs:
           test -s pipelines/bonds/zscore.png
           test -s pipelines/bonds/butterfly.png
           test -s pipelines/bonds/curve_comparison.png
-      - name: Telegram preflight (migration-aware)
-        if: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.preview != true) }}
-        run: |
-          python - <<'PY'
-          from scripts.bonds.telegram_delivery import send_message
-          send_message("<b>Bonds Reports</b> — validação de entrega iniciada.", report_key="preflight")
-          print("Telegram preflight delivery confirmed.")
-          PY
-      - name: Send charts and executive snapshot
-        if: ${{ github.event_name == 'schedule' || inputs.preview != true }}
-        run: |
-          python - <<'PY'
-          from scripts.bonds.telegram_delivery import send_photo, send_message
-          files=["curve_comparison.png","yields.png","spreads.png","volatility.png","zscore.png","butterfly.png"]
-          for name in files:
-              send_photo("pipelines/bonds/"+name, caption="Treasury Bonds | "+name, report_key=name)
-          send_message(open("pipelines/bonds/executive.txt",encoding="utf-8").read(), report_key="executive")
-          PY
-      - name: Create delivery receipt from Telegram API evidence
-        if: always() && (github.event_name == 'schedule' || inputs.preview != true)
-        run: |
-          mkdir -p delivery
-          python - <<'PY'
-          import json, os
-          from datetime import datetime, timezone
-          from zoneinfo import ZoneInfo
-          path = "delivery/telegram-delivery.jsonl"
-          records = []
-          if os.path.exists(path):
-              with open(path, encoding="utf-8") as f:
-                  for line in f:
-                      try:
-                          item = json.loads(line)
-                          if item.get("date_brt") == datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat():
-                              records.append(item)
-                      except Exception:
-                          pass
-          photos = [x for x in records if x.get("method") == "sendPhoto"]
-          executive = [x for x in records if x.get("method") == "sendMessage" and x.get("report_key") == "executive"]
-          delivered = len(photos) + len(executive)
-          expected = 7
-          status = "DELIVERED" if len(photos) >= 6 and len(executive) >= 1 else ("PARTIAL" if records else "FAILED")
-          now = datetime.now(timezone.utc)
-          receipt = {
-              "report": "bonds",
-              "status": status,
-              "timestamp_utc": now.isoformat(),
-              "date_brt": now.astimezone(ZoneInfo("America/Sao_Paulo")).date().isoformat(),
-              "run_id": os.getenv("GITHUB_RUN_ID"),
-              "repository": os.getenv("GITHUB_REPOSITORY"),
-              "expected_components": expected,
-              "delivered_components": delivered,
-              "photo_message_ids": [x.get("message_id") for x in photos],
-              "executive_message_ids": [x.get("message_id") for x in executive],
-              "delivery_evidence": records
-          }
-          with open("delivery/receipt.json", "w", encoding="utf-8") as f:
-              json.dump(receipt, f, ensure_ascii=False, indent=2)
-          print("Delivery receipt:", status, "photos", len(photos), "/ 6; executive", len(executive), "/ 1")
-          PY
-      - name: Upload delivery receipt
-        if: always() && (github.event_name == 'schedule' || inputs.preview != true)
+          test -s pipelines/bonds/executive.txt
+      - name: Upload internal Bonds report
         uses: actions/upload-artifact@v4
         with:
-          name: delivery-receipt-bonds
-          path: delivery/receipt.json
-          retention-days: 30
-      - name: Upload generated artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: bonds-report-charts
+          name: bonds-internal-report
           path: |
             pipelines/bonds/*.png
             pipelines/bonds/analytics.csv
             pipelines/bonds/executive.txt
             pipelines/bonds/macro_context.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
