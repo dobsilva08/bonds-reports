@@ -18,7 +18,7 @@ A scheduled, data-first Treasury market monitor built around the US 2Y, 10Y and 
 3. Align observations and calculate curve analytics.
 4. Build a structured daily executive report and macro context.
 5. Generate chart pack.
-6. Deliver via Telegram (scheduled run) and store artifacts.
+6. Store the executive report, analytics and chart pack as GitHub Actions artifacts (internal use; no Telegram delivery).
 
 ## Analytics
 - Yield changes (bps); rolling 30-observation volatility
