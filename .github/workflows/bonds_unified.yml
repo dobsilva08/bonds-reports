@@ -80,46 +80,7 @@ jobs:
           PY
       - name: Create delivery receipt from Telegram API evidence
         if: always() && (github.event_name == 'schedule' || inputs.preview != true)
-        run: |
-          mkdir -p delivery
-          python - <<'PY'
-          import json, os
-          from datetime import datetime, timezone
-          from zoneinfo import ZoneInfo
-          path = "delivery/telegram-delivery.jsonl"
-          records = []
-          if os.path.exists(path):
-              with open(path, encoding="utf-8") as f:
-                  for line in f:
-                      try:
-                          item = json.loads(line)
-                          if item.get("date_brt") == datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat():
-                              records.append(item)
-                      except Exception:
-                          pass
-          photos = [x for x in records if x.get("method") == "sendPhoto"]
-          executive = [x for x in records if x.get("method") == "sendMessage" and x.get("report_key") == "executive"]
-          delivered = len(photos) + len(executive)
-          expected = 7
-          status = "DELIVERED" if len(photos) >= 6 and len(executive) >= 1 else ("PARTIAL" if records else "FAILED")
-          now = datetime.now(timezone.utc)
-          receipt = {
-              "report": "bonds",
-              "status": status,
-              "timestamp_utc": now.isoformat(),
-              "date_brt": now.astimezone(ZoneInfo("America/Sao_Paulo")).date().isoformat(),
-              "run_id": os.getenv("GITHUB_RUN_ID"),
-              "repository": os.getenv("GITHUB_REPOSITORY"),
-              "expected_components": expected,
-              "delivered_components": delivered,
-              "photo_message_ids": [x.get("message_id") for x in photos],
-              "executive_message_ids": [x.get("message_id") for x in executive],
-              "delivery_evidence": records
-          }
-          with open("delivery/receipt.json", "w", encoding="utf-8") as f:
-              json.dump(receipt, f, ensure_ascii=False, indent=2)
-          print("Delivery receipt:", status, "photos", len(photos), "/ 6; executive", len(executive), "/ 1")
-          PY
+        run: python -m scripts.bonds.delivery_receipt
       - name: Upload delivery receipt
         if: always() && (github.event_name == 'schedule' || inputs.preview != true)
         uses: actions/upload-artifact@v4
